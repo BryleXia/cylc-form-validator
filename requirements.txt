@@ -1,0 +1,8 @@
+# 运行时依赖请参见 pyproject.toml 的 [project] dependencies 部分。
+# 开发依赖请参见 pyproject.toml 的 [project.optional-dependencies] dev 部分。
+#
+# 推荐安装方式：
+#   pip install -e ".[dev]"
+#
+# 如需传统 requirements.txt 安装，可运行：
+#   pip install python-docx>=1.0.0

@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Temporary Word files
+~$*.docx
+
+# Generated validation reports
+验证报告_*.txt
+验证报告_*.json
+批量验证报告_*.json
+批量严格验证报告_*.json
+*_验证报告.json
+*_严格验证报告.json
+批量验证报告_*.json
+批量严格验证报告_*.json
+
+# Test/coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Backup & local data
+backup/
+等待被检查的积极分子考察表/
