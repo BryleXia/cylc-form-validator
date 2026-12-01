@@ -30,6 +30,7 @@ class LocalRules:
     graduation_year_check: bool = False
     strict_event_date_format: bool = True
     strict_all_date_tokens: bool = True
+    layout_policy: str = "strict"  # strict | relaxed | off
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> "LocalRules":
@@ -45,6 +46,7 @@ class LocalRules:
             graduation_year_check=bool(data.get("graduation_year_check", False)),
             strict_event_date_format=bool(data.get("strict_event_date_format", True)),
             strict_all_date_tokens=bool(data.get("strict_all_date_tokens", True)),
+            layout_policy=str(data.get("layout_policy", "strict")),
         )
 
 

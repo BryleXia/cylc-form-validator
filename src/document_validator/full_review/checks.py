@@ -769,7 +769,6 @@ class Reviewer:
         apply_fmt = self._check_date_format(values["apply"], "入团申请日期", result)
         if apply_dt:
             result.dates["申请日期"] = format_chinese_date(apply_dt)
-            self._event_date(apply_dt.date(), "入团申请日期", result)
         else:
             if not (apply_fmt and apply_fmt.error):
                 result.add(
@@ -1171,8 +1170,9 @@ class Reviewer:
         active = entry.active_date
         dev_dt = parse_date_full(str(values["development"]))
         dev_date = dev_dt.date() if dev_dt else None
-        for item in entries:
-            label = f"8学时（第{item.row + 1}行）"
+        for idx, item in enumerate(entries, start=1):
+            date_hint = f"（{item.date_text}）" if item.date_text else ""
+            label = f"8学时第{idx}条{date_hint}"
             hours = parse_hours(item.hours_text)
             if hours is None:
                 result.add(
@@ -1317,8 +1317,9 @@ class Reviewer:
         dev_dt = parse_date_full(str(values["development"]))
         dev_date = dev_dt.date() if dev_dt else None
         dates: list[date] = []
-        for item in talks:
-            label = f"谈心谈话（第{item.row + 1}行）"
+        for idx, item in enumerate(talks, start=1):
+            date_hint = f"（{item.date_text}）" if item.date_text else ""
+            label = f"第{idx}次谈心谈话{date_hint}"
             talk_fmt = self._check_date_format(item.date_text, f"{label}日期", result)
             if item.date is None:
                 if not (talk_fmt and talk_fmt.error):
@@ -1466,7 +1467,7 @@ class Reviewer:
                 )
             )
         if not re.search(
-            r"经[\s\S]{0,30}团支部讨论决定[，,]\s*"
+            r"经[\s\S]{0,30}团支部(?:委员会)?(?:讨论)?决定[，,]\s*"
             r"同意推荐[\s\S]{0,30}同志[\s\S]{0,10}为[\s\S]{0,10}团员发展对象",
             text,
         ):
@@ -1545,6 +1546,9 @@ class Reviewer:
     # 页面结构
     # ------------------------------------------------------------------
     def _check_layout(self, docx_path: Path, result: PersonResult) -> None:
+        policy = self.config.local_rules.layout_policy
+        if policy == "off":
+            return
         with tempfile.TemporaryDirectory(prefix="dv_layout_") as tmp:
             pdf = Path(tmp) / "review.pdf"
             rendered, renderer, error = render_docx_to_pdf(
@@ -1571,6 +1575,15 @@ class Reviewer:
                             "页面结构",
                             summary,
                             source="LibreOffice 渲染",
+                        )
+                    )
+                elif policy == "relaxed" and layout.page_count >= 4:
+                    result.add(
+                        Issue(
+                            "reminder",
+                            "页面结构",
+                            f"{summary}（因 Word 版本差异已放宽为提醒）",
+                            source="Word 渲染/PDF批注",
                         )
                     )
                 else:

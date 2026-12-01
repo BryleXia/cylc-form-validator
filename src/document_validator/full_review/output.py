@@ -242,6 +242,8 @@ def write_person_reports(batch: BatchResult, directory: str | Path) -> Path:
     output = Path(directory)
     output.mkdir(parents=True, exist_ok=True)
     for result in batch.results:
+        if result.status == "通过":
+            continue
         entry = result.entry
         filename = f"{entry.index:02d}_{_safe_name(entry.name)}.txt"
         lines = [

@@ -388,7 +388,7 @@ class TestRedPenRules:
         doc.save(str(docx))
         result = _review_filled(tmp_path, docx)
         assert not any(
-            "第16行" in i.message and "地点请写明" in i.message
+            "8学时第1条" in i.message and "地点请写明" in i.message
             for i in result.reminders
         )
 
@@ -399,7 +399,7 @@ class TestRedPenRules:
         doc.save(str(docx))
         result = _review_filled(tmp_path, docx)
         assert any(
-            "第16行" in i.message and "地点请写明" in i.message
+            "8学时第1条" in i.message and "地点请写明" in i.message
             for i in result.reminders
         )
 

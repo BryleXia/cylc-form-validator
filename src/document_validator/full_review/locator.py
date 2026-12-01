@@ -95,7 +95,10 @@ class AnchorIndex:
         if shape == "label":
             return cell.colspan <= 2
         if shape == "wide_label":
-            return 2 <= cell.colspan <= max(6, self.grid.cols // 2)
+            return (
+                2 <= cell.colspan <= max(6, self.grid.cols - 3)
+                and len(_norm(cell.text)) <= 40
+            )
         if shape == "value_block":
             return cell.colspan >= 3 or cell.rowspan >= 2
         if shape == "section_title":
