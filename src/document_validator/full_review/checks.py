@@ -390,7 +390,7 @@ class Reviewer:
         self._check_wording(sections, str(values.get("name", "")), result)
         self._check_punctuation(sections, result)
         self._check_basic(entry, values, result, skip_roster)
-        apply_dt = self._check_application_talk(values, result, entry=entry, skip_roster=skip_roster)
+        apply_dt = self._check_application_talk(values, result)
         branch_dt = self._check_branch_resolution(values, apply_dt, result)
         self._check_contacts(values, result)
         self._check_confirmation_blank(sections, result)
@@ -571,12 +571,15 @@ class Reviewer:
         return values
 
     @staticmethod
-    def _normalize_class_label(text: str) -> str:
+    def _normalize_branch_core(text: str) -> str:
         s = re.sub(r"\s+", "", str(text or ""))
+        s = re.sub(r"^(?:北京共青团系统|共青团系统|北京共青团|智慧团建)", "", s)
         s = re.sub(r"(?<!葡萄)葡语", "葡萄牙语", s)
         s = re.sub(r"(?<!西班)西语", "西班牙语", s)
         s = re.sub(r"(?<!意大)意语", "意大利语", s)
         s = re.sub(r"(?<!阿拉)阿语", "阿拉伯语", s)
+        s = re.sub(r"(?:班|级)?团支部$", "", s)
+        s = re.sub(r"[班级]$", "", s)
         return s
 
     # ------------------------------------------------------------------
@@ -670,30 +673,17 @@ class Reviewer:
                         source="院团委表单要求",
                     )
                 )
-            else:
-                if not has_college:
-                    result.add(
-                        Issue(
-                            "hard",
-                            "学院年级",
-                            "学院年级缺少学院名称，需填写完整（如“XX学院2025级”）",
-                            current=grade,
-                            suggestion="补全学院名称，例如“XX学院2025级”",
-                            source="校团委审核要求",
-                        )
+            elif not has_college:
+                result.add(
+                    Issue(
+                        "hard",
+                        "学院年级",
+                        "学院年级缺少学院名称，需填写完整（如“XX学院2025级”）",
+                        current=grade,
+                        suggestion="补全学院名称，例如“XX学院2025级”",
+                        source="校团委审核要求",
                     )
-                if entry.grade_year and not skip_roster:
-                    if int(m.group(1)) != entry.grade_year:
-                        result.add(
-                            Issue(
-                                "hard",
-                                "学院年级",
-                                "学院年级与名单班级不一致",
-                                current=f"文档：{grade}；名单：{entry.class_name}（{entry.grade_year}级）",
-                                suggestion="请核对年级",
-                                source="名单核对",
-                            )
-                        )
+                )
 
         branch = str(values["branch"]).strip()
         if not branch:
@@ -731,22 +721,27 @@ class Reviewer:
                         source="校团委审核要求",
                     )
                 )
-            if not skip_roster and entry.class_name:
-                norm_roster = self._normalize_class_label(entry.class_name)
-                norm_branch = self._normalize_class_label(branch)
-                digits = re.findall(r"\d+", norm_roster)
-                chunks = re.findall(r"[\u4e00-\u9fff]{2,}", norm_roster)
-                if any(d not in norm_branch for d in digits) or any(
-                    c not in norm_branch for c in chunks
+            dev_text = str(values.get("development", ""))
+            dev_match = re.search(r"经([\u4e00-\u9fff0-9A-Za-z（）()\-]+?团支部)", dev_text)
+            if dev_match:
+                dev_branch = dev_match.group(1)
+                core_p1 = self._normalize_branch_core(branch)
+                core_p4 = self._normalize_branch_core(dev_branch)
+                if (
+                    core_p1
+                    and core_p4
+                    and core_p1 != core_p4
+                    and core_p1 not in core_p4
+                    and core_p4 not in core_p1
                 ):
                     result.add(
                         Issue(
                             "hard",
                             "所在团支部",
-                            "所在团支部名称与名单班级不一致（请检查是否存在错别字或班号错误）",
-                            current=f"文档：{branch}；名单：{entry.class_name}",
-                            suggestion=f"核对并改为与“{entry.class_name}”一致的团支部名称",
-                            source="名单核对/校团委审核要求",
+                            "第 1 页“所在团支部”与第 4 页推荐理由中的团支部名称不一致（请检查是否存在错别字）",
+                            current=f"第 1 页：{branch}；第 4 页：{dev_branch}",
+                            suggestion=f"核对并统一前后团支部名称（例如改为“{dev_branch}”）",
+                            source="文档前后一致/校团委审核要求",
                         )
                     )
 
@@ -840,12 +835,7 @@ class Reviewer:
     # 申请/谈话
     # ------------------------------------------------------------------
     def _check_application_talk(
-        self,
-        values: dict[str, Any],
-        result: PersonResult,
-        *,
-        entry: RosterEntry | None = None,
-        skip_roster: bool = False,
+        self, values: dict[str, Any], result: PersonResult
     ) -> date | None:
         apply_dt = parse_date_full(str(values["apply"]))
         apply_fmt = self._check_date_format(values["apply"], "入团申请日期", result)
@@ -1001,11 +991,7 @@ class Reviewer:
                         source="院团委表单要求",
                     )
                 )
-            context_text = (
-                (entry.class_name if entry else "")
-                + str(values.get("branch", ""))
-                + str(values.get("grade", ""))
-            )
+            context_text = str(values.get("branch", "")) + str(values.get("grade", ""))
             is_grad = bool(re.search(r"研|硕|博", context_text))
             if not is_grad:
                 edu_match = re.search(
@@ -1023,16 +1009,18 @@ class Reviewer:
                             source="校团委审核要求",
                         )
                     )
-            if entry and entry.grade_year and not skip_roster:
+            doc_grade_m = re.search(r"(\d{4})\s*级", str(values.get("grade", "")))
+            if doc_grade_m:
+                doc_grade_year = int(doc_grade_m.group(1))
                 enr_match = re.search(r"(20\d{2})\s*年\s*\d{1,2}\s*月\s*入学", record)
-                if enr_match and int(enr_match.group(1)) != entry.grade_year:
+                if enr_match and int(enr_match.group(1)) != doc_grade_year:
                     result.add(
                         Issue(
                             "reminder",
                             "申请人谈话",
-                            f"谈话记录中入学年份（{enr_match.group(1)}年）与所在年级（{entry.grade_year}级）不一致，请核对是否误填中小学入学年份",
+                            f"谈话记录中入学年份（{enr_match.group(1)}年）与所在年级（{doc_grade_year}级）不一致，请核对是否误填中小学入学年份",
                             current=enr_match.group(0),
-                            suggestion=f"核对并改为“{entry.grade_year}年9月入学”",
+                            suggestion=f"核对并改为“{doc_grade_year}年9月入学”",
                             source="校团委审核要求",
                         )
                     )

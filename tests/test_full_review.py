@@ -598,33 +598,17 @@ class TestRedPenRules:
         doc.save(str(docx))
         result2 = _review_filled(tmp_path, docx)
         assert any(
-            i.rule_id == "FR-BASIC-007" and "与名单班级不一致" in i.message
+            i.rule_id == "FR-BASIC-007" and "不一致" in i.message
             for i in result2.hard_issues
         )
 
-        roster = _make_roster(tmp_path / "roster2.xlsx", class_name="葡语251")
         doc.tables[0].cell(4, 1).text = "葡萄牙语251班团支部"
-        doc.save(str(docx))
-        config = ReviewConfig(
-            round_name="测试",
-            rules_profile="2023",
-            roster=roster,
-            input_dir=tmp_path,
-            calendar_dir=None,
-            template=None,
-            reference=None,
-            output_dir=tmp_path / "out",
-            renderer="word",
-            local_rules=LocalRules(),
-            calendar_overrides={
-                "2026-2027-1": {
-                    "start": "2026-09-07",
-                    "winter_vacation": ["2027-01-18", "2027-03-01"],
-                }
-            },
+        doc.tables[0].cell(27, 1).text = (
+            "经葡语251班团支部讨论决定，同意推荐张三同志为团员发展对象。\n"
+            "支部书记签名： 2026年12月30日"
         )
-        reviewer = Reviewer(config)
-        result3 = reviewer.review_person(reviewer.entries[0], docx, skip_layout=True)
+        doc.save(str(docx))
+        result3 = _review_filled(tmp_path, docx)
         assert not any(i.rule_id == "FR-BASIC-007" for i in result3.issues)
 
     def test_eight_hour_vague_place_is_hard(self, tmp_path: Path):
@@ -654,13 +638,12 @@ class TestRedPenRules:
             for i in result.hard_issues
         )
 
-        roster = _make_roster(
-            tmp_path / "roster_grad.xlsx",
-            class_name="24俄语学硕",
-            grade="2024级",
-        )
         doc.tables[0].cell(3, 5).text = "示例学院2024级"
         doc.tables[0].cell(4, 1).text = "俄语学硕24级团支部"
+        doc.tables[0].cell(27, 1).text = (
+            "经俄语学硕24级团支部讨论决定，同意推荐张三同志为团员发展对象。\n"
+            "支部书记签名： 2026年12月30日"
+        )
         doc.tables[0].cell(7, 2).text = (
             "受团支部委派，2026年9月21日，我与入团申请人张三同志进行了谈话。"
             "张三，女，汉族，本科文化，2024年9月入学。"
@@ -668,26 +651,7 @@ class TestRedPenRules:
             "谈话人签字：\n 2026年9月21日"
         )
         doc.save(str(docx))
-        config = ReviewConfig(
-            round_name="测试",
-            rules_profile="2023",
-            roster=roster,
-            input_dir=tmp_path,
-            calendar_dir=None,
-            template=None,
-            reference=None,
-            output_dir=tmp_path / "out",
-            renderer="word",
-            local_rules=LocalRules(),
-            calendar_overrides={
-                "2026-2027-1": {
-                    "start": "2026-09-07",
-                    "winter_vacation": ["2027-01-18", "2027-03-01"],
-                }
-            },
-        )
-        reviewer = Reviewer(config)
-        result_grad = reviewer.review_person(reviewer.entries[0], docx, skip_layout=True)
+        result_grad = _review_filled(tmp_path, docx)
         assert not any("文化程度" in i.message for i in result_grad.issues)
 
     def test_enrollment_year_mismatch_is_reminder(self, tmp_path: Path):
