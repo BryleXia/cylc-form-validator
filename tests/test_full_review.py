@@ -55,7 +55,7 @@ def _make_filled_docx(path: Path) -> Path:
     put(2, 4, "出生年月"); put(2, 5, "2006年9月")
     put(3, 0, "曾用名"); put(3, 1, "无")
     put(3, 2, "民族"); put(3, 3, "汉族")
-    put(3, 4, "学院年级"); put(3, 5, "XX学院2025级")
+    put(3, 4, "学院年级"); put(3, 5, "示例学院2025级")
     put(4, 0, "所在团支部"); put(4, 1, "法语253班团支部")
     put(4, 2, "何时提出入团申请"); put(4, 3, "2026年9月10日")
     put(5, 0, "现任职务"); put(5, 1, "无")
@@ -571,3 +571,145 @@ class TestRedPenRules:
         # 默认 talk_interval_days=0：只要求 3 个月窗口内，不检查“间隔≥1个月”
         assert not any("间隔不足" in i.message for i in result.hard_issues)
         assert not any("间隔不足" in i.message for i in result.reminders)
+
+    def test_grade_missing_college_is_hard(self, tmp_path: Path):
+        docx = self._docx(tmp_path)
+        doc = Document(str(docx))
+        doc.tables[0].cell(3, 5).text = "2025级"
+        doc.save(str(docx))
+        result = _review_filled(tmp_path, docx)
+        assert any(
+            i.rule_id == "FR-BASIC-006" and "缺少学院名称" in i.message
+            for i in result.hard_issues
+        )
+
+    def test_branch_system_prefix_and_typo_are_hard(self, tmp_path: Path):
+        docx = self._docx(tmp_path)
+        doc = Document(str(docx))
+        doc.tables[0].cell(4, 1).text = "北京共青团系统法语253班团支部"
+        doc.save(str(docx))
+        result = _review_filled(tmp_path, docx)
+        assert any(
+            i.rule_id == "FR-BASIC-007" and "系统前缀" in i.message
+            for i in result.hard_issues
+        )
+
+        doc.tables[0].cell(4, 1).text = "法院253班团支部"
+        doc.save(str(docx))
+        result2 = _review_filled(tmp_path, docx)
+        assert any(
+            i.rule_id == "FR-BASIC-007" and "与名单班级不一致" in i.message
+            for i in result2.hard_issues
+        )
+
+        roster = _make_roster(tmp_path / "roster2.xlsx", class_name="葡语251")
+        doc.tables[0].cell(4, 1).text = "葡萄牙语251班团支部"
+        doc.save(str(docx))
+        config = ReviewConfig(
+            round_name="测试",
+            rules_profile="2023",
+            roster=roster,
+            input_dir=tmp_path,
+            calendar_dir=None,
+            template=None,
+            reference=None,
+            output_dir=tmp_path / "out",
+            renderer="word",
+            local_rules=LocalRules(),
+            calendar_overrides={
+                "2026-2027-1": {
+                    "start": "2026-09-07",
+                    "winter_vacation": ["2027-01-18", "2027-03-01"],
+                }
+            },
+        )
+        reviewer = Reviewer(config)
+        result3 = reviewer.review_person(reviewer.entries[0], docx, skip_layout=True)
+        assert not any(i.rule_id == "FR-BASIC-007" for i in result3.issues)
+
+    def test_eight_hour_vague_place_is_hard(self, tmp_path: Path):
+        docx = self._docx(tmp_path)
+        doc = Document(str(docx))
+        doc.tables[0].cell(15, 2).text = "线下教室"
+        doc.save(str(docx))
+        result = _review_filled(tmp_path, docx)
+        assert any(
+            i.rule_id == "FR-EIGHT-004" and "过于笼统" in i.message
+            for i in result.hard_issues
+        )
+
+    def test_undergrad_bachelor_education_is_hard_and_grad_allowed(self, tmp_path: Path):
+        docx = self._docx(tmp_path)
+        doc = Document(str(docx))
+        doc.tables[0].cell(7, 2).text = (
+            "受团支部委派，2026年9月21日，我与入团申请人张三同志进行了谈话。"
+            "张三，女，汉族，文化程度大学本科，2025年9月入学。"
+            "谈到对团的认识，该同志认为共青团是党的助手和后备军；入团动机端正。\n"
+            "谈话人签字：\n 2026年9月21日"
+        )
+        doc.save(str(docx))
+        result = _review_filled(tmp_path, docx)
+        assert any(
+            i.rule_id == "FR-APPLY-004" and "文化程度" in i.message
+            for i in result.hard_issues
+        )
+
+        roster = _make_roster(
+            tmp_path / "roster_grad.xlsx",
+            class_name="24俄语学硕",
+            grade="2024级",
+        )
+        doc.tables[0].cell(3, 5).text = "示例学院2024级"
+        doc.tables[0].cell(4, 1).text = "俄语学硕24级团支部"
+        doc.tables[0].cell(7, 2).text = (
+            "受团支部委派，2026年9月21日，我与入团申请人张三同志进行了谈话。"
+            "张三，女，汉族，本科文化，2024年9月入学。"
+            "谈到对团的认识，该同志认为共青团是党的助手和后备军；入团动机端正。\n"
+            "谈话人签字：\n 2026年9月21日"
+        )
+        doc.save(str(docx))
+        config = ReviewConfig(
+            round_name="测试",
+            rules_profile="2023",
+            roster=roster,
+            input_dir=tmp_path,
+            calendar_dir=None,
+            template=None,
+            reference=None,
+            output_dir=tmp_path / "out",
+            renderer="word",
+            local_rules=LocalRules(),
+            calendar_overrides={
+                "2026-2027-1": {
+                    "start": "2026-09-07",
+                    "winter_vacation": ["2027-01-18", "2027-03-01"],
+                }
+            },
+        )
+        reviewer = Reviewer(config)
+        result_grad = reviewer.review_person(reviewer.entries[0], docx, skip_layout=True)
+        assert not any("文化程度" in i.message for i in result_grad.issues)
+
+    def test_enrollment_year_mismatch_is_reminder(self, tmp_path: Path):
+        docx = self._docx(tmp_path)
+        doc = Document(str(docx))
+        doc.tables[0].cell(7, 2).text = (
+            "受团支部委派，2026年9月21日，我与入团申请人张三同志进行了谈话。"
+            "张三，女，汉族，文化程度高中，2013年9月入学。"
+            "谈到对团的认识，该同志认为共青团是党的助手和后备军；入团动机端正。\n"
+            "谈话人签字：\n 2026年9月21日"
+        )
+        doc.save(str(docx))
+        result = _review_filled(tmp_path, docx)
+        assert any("入学年份" in i.message for i in result.reminders)
+
+    def test_punctuation_anomaly_is_hard(self, tmp_path: Path):
+        docx = self._docx(tmp_path)
+        doc = Document(str(docx))
+        doc.tables[0].cell(24, 0).text = (
+            "本次谈心谈话顺利。该同志，主动关注团的相关知识。\n"
+            "谈话人：\n2026年11月2日"
+        )
+        doc.save(str(docx))
+        result = _review_filled(tmp_path, docx)
+        assert any(i.rule_id == "FR-WORD-002" for i in result.hard_issues)
