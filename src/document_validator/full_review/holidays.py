@@ -178,6 +178,18 @@ class HolidayCalendar:
         allowed, reason = self.is_allowed_event_date(d)
         return reason if allowed is not True else "工作日"
 
+    def next_allowed_workday(self, after_date: date) -> date:
+        """返回严格晚于 after_date 的最近可用工作日（跳过周末、法定节假日、寒暑假；含调休上班日）。"""
+        cur = after_date + timedelta(days=1)
+        for _ in range(365):
+            allowed, _ = self.is_allowed_event_date(cur)
+            if allowed is True:
+                return cur
+            if allowed is None and not self.is_vacation(cur) and cur.weekday() < 5:
+                return cur
+            cur += timedelta(days=1)
+        return after_date + timedelta(days=1)
+
     # ------------------------------------------------------------------
     # 3 个月培养考察期
     # ------------------------------------------------------------------

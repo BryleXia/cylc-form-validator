@@ -279,6 +279,7 @@ def write_person_reports(batch: BatchResult, directory: str | Path) -> Path:
                 f"  申请日期：{result.dates.get('申请日期', '') or '—'}",
                 f"  谈话时间：{result.dates.get('谈话时间', '') or '—'}",
                 f"  入团积极分子支部决议日期：{result.dates.get('支部决议日期', '') or '—'}",
+                f"  分团委最早确认日期（预留1工作日）：{result.dates.get('分团委最早确认日期', '') or '—'}",
                 f"  发展对象日期：{result.dates.get('发展对象日期', '') or '—'}",
                 f"  8 学时合计：{result.eight_hours_total:g} 学时",
                 f"  谈心谈话：{result.talk_count} 次"

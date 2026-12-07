@@ -31,6 +31,7 @@ class LocalRules:
     strict_event_date_format: bool = True
     strict_all_date_tokens: bool = True
     layout_policy: str = "strict"  # strict | relaxed | off
+    reserve_fentuan_confirm_workday: bool = True
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> "LocalRules":
@@ -47,6 +48,9 @@ class LocalRules:
             strict_event_date_format=bool(data.get("strict_event_date_format", True)),
             strict_all_date_tokens=bool(data.get("strict_all_date_tokens", True)),
             layout_policy=str(data.get("layout_policy", "strict")),
+            reserve_fentuan_confirm_workday=bool(
+                data.get("reserve_fentuan_confirm_workday", True)
+            ),
         )
 
 

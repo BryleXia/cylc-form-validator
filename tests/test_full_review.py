@@ -70,7 +70,7 @@ def _make_filled_docx(path: Path) -> Path:
         "谈话人签字：\n 2026年9月21日")
     put(8, 0, "入团积极分子确认及培养")
     put(9, 0, "支部决议")
-    put(9, 1, "同意张三同志为入团积极分子。\n支部书记签名： 2026年9月30日")
+    put(9, 1, "同意张三同志为入团积极分子。\n支部书记签名： 2026年9月29日")
     put(10, 0, "培养联系人信息")
     put(10, 2, "姓名：王五 联系方式：13800000000 职务：团支书")
     put(11, 0, "培养联系人信息")
@@ -199,6 +199,22 @@ class TestHolidayCalendar:
         })
         # 2026-09-01 是暑假，3 个月区间内有 6 天暑假，最早可发展 = 2026-12-07
         assert cal.earliest_development_date(date(2026, 9, 1), 3) == date(2026, 12, 7)
+
+    def test_next_allowed_workday(self):
+        cal = HolidayCalendar({
+            "2026-2027-1": {
+                "start": "2026-09-07",
+                "winter_vacation": ["2027-01-18", "2027-03-01"],
+            }
+        })
+        # 普通工作日顺延一天
+        assert cal.next_allowed_workday(date(2026, 9, 29)) == date(2026, 9, 30)
+        # 跨国庆假期 10-01~10-07，最近工作日为 10-08
+        assert cal.next_allowed_workday(date(2026, 9, 30)) == date(2026, 10, 8)
+        # 调休上班周六 10-10 也算可用工作日
+        assert cal.next_allowed_workday(date(2026, 10, 9)) == date(2026, 10, 10)
+        # 跨周末与寒假（起止闭区间含 2027-03-01），顺延至 2027-03-02
+        assert cal.next_allowed_workday(date(2027, 1, 15)) == date(2027, 3, 2)
 
 
 # ---------------------------------------------------------------------------
@@ -554,7 +570,7 @@ class TestRedPenRules:
     def test_contact_ascii_colon_is_allowed(self, tmp_path: Path):
         docx = self._docx(tmp_path)
         doc = Document(str(docx))
-        doc.tables[0].cell(10, 2).text = "姓名: 赵六 联系方式: 15321106293 职务: 辅导员"
+        doc.tables[0].cell(10, 2).text = "姓名: 赵六 联系方式: 13900000000 职务: 辅导员"
         doc.save(str(docx))
         result = _review_filled(tmp_path, docx)
         assert not any(
@@ -677,3 +693,53 @@ class TestRedPenRules:
         doc.save(str(docx))
         result = _review_filled(tmp_path, docx)
         assert any(i.rule_id == "FR-WORD-002" for i in result.hard_issues)
+
+    def test_eight_hour_on_reserved_confirm_workday_is_hard(self, tmp_path: Path):
+        docx = self._docx(tmp_path)
+        doc = Document(str(docx))
+        # _make_filled_docx 支部决议为 2026-09-29，预留分团委确认工作日为 2026-09-30
+        doc.tables[0].cell(15, 0).text = "2026年9月30日"
+        doc.save(str(docx))
+        result = _review_filled(tmp_path, docx)
+        assert result.dates["分团委最早确认日期"] == "2026年9月30日"
+        assert any(
+            i.rule_id == "FR-EIGHT-003" and "应在分团委审核确认之后" in i.message
+            for i in result.hard_issues
+        )
+
+    def test_talk_on_reserved_confirm_workday_is_hard(self, tmp_path: Path):
+        docx = self._docx(tmp_path)
+        doc = Document(str(docx))
+        doc.tables[0].cell(24, 0).text = (
+            "通过谈话，该同志思想积极、表现良好。\n谈话人：\n2026年9月30日"
+        )
+        doc.save(str(docx))
+        result = _review_filled(tmp_path, docx)
+        assert any(
+            i.rule_id == "FR-TALK-002" and "应在分团委审核确认之后" in i.message
+            for i in result.hard_issues
+        )
+
+    def test_development_three_months_counted_from_confirm_workday(self, tmp_path: Path):
+        docx = self._docx(tmp_path)
+        doc = Document(str(docx))
+        # 支部决议 2026-09-30，跨国庆假期后最近工作日为 2026-10-08；
+        # 8 学时改至 10-12（避开 10-08 冲突），发展对象若仍填 2026-12-30 则未满 3 个月
+        doc.tables[0].cell(9, 1).text = "同意张三同志为入团积极分子。\n支部书记签名： 2026年9月30日"
+        doc.tables[0].cell(15, 0).text = "2026年10月12日"
+        doc.save(str(docx))
+        result = _review_filled(tmp_path, docx)
+        assert result.dates["分团委最早确认日期"] == "2026年10月8日"
+        assert any(
+            "培养考察期未满 3 个月" in i.message and "2026-10-08" in i.current
+            for i in result.hard_issues
+        )
+
+        # 改到 2027-01-08（满 3 个月）后不应再报未满 3 个月
+        doc.tables[0].cell(27, 1).text = (
+            "张三同志表现优异。经法语253班团支部讨论决定，同意推荐张三同志为团员发展对象。"
+            "\n支部书记签名： 2027年1月8日"
+        )
+        doc.save(str(docx))
+        result_ok = _review_filled(tmp_path, docx)
+        assert not any("培养考察期未满 3 个月" in i.message for i in result_ok.hard_issues)

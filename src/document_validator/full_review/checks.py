@@ -392,13 +392,37 @@ class Reviewer:
         self._check_basic(entry, values, result, skip_roster)
         apply_dt = self._check_application_talk(values, result)
         branch_dt = self._check_branch_resolution(values, apply_dt, result)
+        confirm_dt: date | None = None
+        if branch_dt and self.config.local_rules.reserve_fentuan_confirm_workday:
+            confirm_dt = self.holiday.next_allowed_workday(branch_dt)
+            result.dates["分团委最早确认日期"] = format_chinese_date(confirm_dt)
         self._check_contacts(values, result)
         self._check_confirmation_blank(sections, result)
         self._check_eight_hours(
-            sections.eight_hours, entry, values, result, branch_date=branch_dt
+            sections.eight_hours,
+            entry,
+            values,
+            result,
+            branch_date=branch_dt,
+            confirm_date=confirm_dt,
         )
-        self._check_talks(sections.talks, entry, values, result, start_date=branch_dt)
-        self._check_development(sections, entry, values, result, skip_roster=skip_roster, start_date=branch_dt)
+        self._check_talks(
+            sections.talks,
+            entry,
+            values,
+            result,
+            start_date=branch_dt,
+            confirm_date=confirm_dt,
+        )
+        self._check_development(
+            sections,
+            entry,
+            values,
+            result,
+            skip_roster=skip_roster,
+            start_date=branch_dt,
+            confirm_date=confirm_dt,
+        )
 
         if not skip_layout:
             self._check_layout(path, result)
@@ -1286,6 +1310,7 @@ class Reviewer:
         values: dict[str, Any],
         result: PersonResult,
         branch_date: date | None = None,
+        confirm_date: date | None = None,
     ) -> None:
         if not entries:
             result.add(
@@ -1334,6 +1359,20 @@ class Reviewer:
                                     f"{label}应在支部决议之后",
                                     current=f"{dt.date()} <= {branch_date}",
                                     source="校团委红笔：支部决议之后",
+                                )
+                            )
+                        elif confirm_date and dt.date() <= confirm_date:
+                            result.add(
+                                Issue(
+                                    "hard",
+                                    "8学时团前教育",
+                                    (
+                                        f"{label}开课时间应在分团委审核确认之后"
+                                        f"（支部决议 {format_chinese_date(branch_date)} 后需留出最近工作日"
+                                        f" {format_chinese_date(confirm_date)} 供分团委确认）"
+                                    ),
+                                    current=f"{dt.date()} <= 预留确认日 {confirm_date}",
+                                    source="分团委审核确认预留工作日",
                                 )
                             )
                     elif active and dt.date() < active:
@@ -1438,6 +1477,7 @@ class Reviewer:
         values: dict[str, Any],
         result: PersonResult,
         start_date: date | None = None,
+        confirm_date: date | None = None,
     ) -> None:
         result.talk_count = len(talks)
         if len(talks) < 2:
@@ -1480,6 +1520,20 @@ class Reviewer:
                             f"{label}早于支部决议日期" if start_date else f"{label}早于成为入团积极分子的时间",
                             current=f"{item.date} < {start}",
                             source="PDF批注/支部决议",
+                        )
+                    )
+                elif start_date and confirm_date and item.date <= confirm_date:
+                    result.add(
+                        Issue(
+                            "hard",
+                            "谈心谈话",
+                            (
+                                f"{label}应在分团委审核确认之后"
+                                f"（支部决议 {format_chinese_date(start_date)} 后需留出最近工作日"
+                                f" {format_chinese_date(confirm_date)} 供分团委确认）"
+                            ),
+                            current=f"{item.date} <= 预留确认日 {confirm_date}",
+                            source="分团委审核确认预留工作日",
                         )
                     )
                 if dev_date and item.date > dev_date:
@@ -1558,6 +1612,7 @@ class Reviewer:
         result: PersonResult,
         skip_roster: bool = False,
         start_date: date | None = None,
+        confirm_date: date | None = None,
     ) -> None:
         self._check_development_blank_sections(sections, result)
         text = str(values["development"]).strip()
@@ -1635,17 +1690,25 @@ class Reviewer:
         else:
             result.dates["发展对象日期"] = format_chinese_date(dev_date)
             self._event_date(dev_date, "发展对象日期", result)
-            # 统一以支部决议落款日期为培养考察期起点；没有支部决议时才回退名单日期
-            start = start_date or entry.active_date
-            if start:
-                earliest = self.holiday.earliest_development_date(start, 3)
+            # 统一以支部决议后预留的分团委最近工作日（confirm_date）为培养考察期起点；
+            # 若关闭预留则回退支部决议落款日期，再无则回退名单日期
+            calc_start = confirm_date or start_date or entry.active_date
+            if calc_start:
+                earliest = self.holiday.earliest_development_date(calc_start, 3)
                 if dev_date < earliest:
+                    if start_date and confirm_date:
+                        detail = (
+                            f"支部决议：{start_date} → 分团委确认（预留最近工作日）：{confirm_date}"
+                            f"；最早可发展：{earliest}；当前：{dev_date}"
+                        )
+                    else:
+                        detail = f"支部决议/确认：{calc_start}；最早可发展：{earliest}；当前：{dev_date}"
                     result.add(
                         Issue(
                             "hard",
                             "发展对象",
                             "培养考察期未满 3 个月（已扣寒暑假）",
-                            current=f"支部决议/确认：{start}；最早可发展：{earliest}；当前：{dev_date}",
+                            current=detail,
                             source="细则第十一条/第十五条/PDF批注",
                         )
                     )
